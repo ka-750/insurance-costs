@@ -1,0 +1,8 @@
+kolumna,typ,braki,unikalne,min,max
+age,int64,0,47,18.0,64.0
+sex,object,0,2,,
+bmi,float64,0,548,15.96,53.13
+children,int64,0,6,0.0,5.0
+smoker,object,0,2,,
+region,object,0,4,,
+charges,float64,0,1337,1121.8739,63770.42801
