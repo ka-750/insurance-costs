@@ -200,3 +200,107 @@ def plot_children_by_smoker(df: pd.DataFrame) -> plt.Figure:
     _usd_axis(ax)
     fig.tight_layout()
     return fig
+
+
+SEX_LABELS = {"female": "kobiety", "male": "mężczyźni"}
+
+
+def plot_boxplots_by_category(df: pd.DataFrame) -> plt.Figure:
+    """Trzy wykresy pudełkowe kosztów: a) według palenia, b) według płci, c) według regionu.
+
+    Pudełko = środkowe 50% osób, kreska = mediana, wąsy = typowy zakres, kropki = odstające.
+    """
+    specs = [
+        ("smoker", ["no", "yes"], SMOKER_LABELS),
+        ("sex", ["female", "male"], SEX_LABELS),
+        ("region", ["northeast", "northwest", "southeast", "southwest"], None),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.5), sharey=True,
+                             gridspec_kw={"width_ratios": [2, 2, 4]})
+    for ax, (col, order, labels), letter in zip(axes, specs, ["a)", "b)", "c)"]):
+        data = [df.loc[df[col] == v, "charges"] for v in order]
+        ax.boxplot(data, widths=0.6, patch_artist=True,
+                   boxprops={"facecolor": "#4C72B0", "alpha": 0.6},
+                   medianprops={"color": "black"}, flierprops={"markersize": 3})
+        ax.set_xticks(range(1, len(order) + 1))
+        ax.set_xticklabels([labels[v] if labels else v for v in order])
+        ax.text(-0.08 if col != "region" else -0.04, 1.02, letter, transform=ax.transAxes,
+                fontsize=12, fontweight="bold")
+    axes[0].set_ylabel("Koszty medyczne [USD]")
+    _usd_axis(axes[0])
+    fig.tight_layout()
+    return fig
+
+
+def category_profile(df: pd.DataFrame, col: str) -> pd.DataFrame:
+    """Dla każdej kategorii: liczba osób, średnia i mediana kosztów, odsetek palących, średnie BMI.
+
+    Pomaga odróżnić „ta grupa jest droższa sama z siebie” od „w tej grupie jest
+    więcej palących lub osób z wyższym BMI” (zmienna zakłócająca).
+    """
+    return df.groupby(col).agg(
+        liczba=("charges", "count"),
+        średnia=("charges", "mean"),
+        mediana=("charges", "median"),
+        odsetek_palących=("smoker", lambda s: (s == "yes").mean()),
+        średnie_BMI=("bmi", "mean"),
+    )
+
+
+def means_by_smoker_and(df: pd.DataFrame, col: str) -> pd.DataFrame:
+    """Średnie koszty w tabeli: wiersze = palenie, kolumny = kategorie `col`."""
+    out = df.groupby(["smoker", col])["charges"].mean().unstack()
+    return out.rename(index=SMOKER_LABELS)
+
+
+def correlation_matrix(df: pd.DataFrame, method: str = "pearson") -> pd.DataFrame:
+    """Macierz korelacji zmiennych liczbowych; smoker i sex zakodowane jako 0/1.
+
+    smoker: 1 = palący; sex: 1 = mężczyzna. Region pomijamy, bo ma 4 kategorie
+    bez naturalnej kolejności, więc jedna liczba korelacji nie ma dla niego sensu.
+    """
+    d = df.assign(
+        smoker=(df["smoker"] == "yes").astype(int),
+        sex=(df["sex"] == "male").astype(int),
+    )[["age", "bmi", "children", "smoker", "sex", "charges"]]
+    return d.corr(method=method)
+
+
+def plot_correlation_heatmap(corr: pd.DataFrame) -> plt.Figure:
+    """Mapa ciepła macierzy korelacji z wartościami w komórkach (skala od −1 do 1)."""
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+    im = ax.imshow(corr.values, cmap="RdBu_r", vmin=-1, vmax=1)
+    ax.set_xticks(range(len(corr)))
+    ax.set_yticks(range(len(corr)))
+    ax.set_xticklabels(corr.columns, rotation=45, ha="right")
+    ax.set_yticklabels(corr.index)
+    for i in range(len(corr)):
+        for j in range(len(corr)):
+            v = corr.values[i, j]
+            ax.text(j, i, f"{v:.2f}".replace(".", ","), ha="center", va="center",
+                    color="white" if abs(v) > 0.6 else "black", fontsize=9)
+    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="współczynnik korelacji")
+    cbar.ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.2f}".replace(".", ",")))
+    fig.tight_layout()
+    return fig
+
+
+def table_2x2(df: pd.DataFrame) -> tuple[pd.DataFrame, float]:
+    """Tabela 2×2 średnich kosztów: palenie (wiersze) × otyłość (kolumny), z różnicami.
+
+    Zwraca (tabela, efekt_interakcji). Efekt interakcji to „różnica różnic”:
+    (o ile otyłość podnosi koszty u palących) − (o ile u niepalących).
+    Gdyby wpływ otyłości był taki sam w obu grupach, wynosiłby około 0.
+    """
+    threshold = CONFIG["features"]["obese_bmi_threshold"]
+    obese = np.where(df["bmi"] >= threshold, f"otyli (BMI ≥ {threshold})",
+                     f"nieotyli (BMI < {threshold})")
+    t = (
+        df.assign(otyłość=obese)
+        .pivot_table(index="smoker", columns="otyłość", values="charges", aggfunc="mean")
+        .rename(index=SMOKER_LABELS)
+        .loc[["niepalący", "palący"]]
+    )
+    t["różnica (otyli − nieotyli)"] = t.iloc[:, 1] - t.iloc[:, 0]
+    interaction = t.loc["palący", "różnica (otyli − nieotyli)"] - t.loc["niepalący", "różnica (otyli − nieotyli)"]
+    return t, float(interaction)
