@@ -1,0 +1,18 @@
+# Wspólne ustawienia projektu. Każdy notebook i moduł w src/ czyta je stąd,
+# więc wszystkie modele używają tych samych podziałów i progów.
+
+seed: 42                     # ziarno losowości (podziały CV, las, boosting)
+
+cv:                          # RepeatedKFold, te same podziały dla wszystkich modeli
+  n_splits: 5
+  n_repeats: 5
+
+features:
+  obese_bmi_threshold: 30    # próg otyłości WHO: BMI >= 30
+
+paths:                       # względem katalogu głównego repo
+  raw: data/raw/insurance.csv
+  processed: data/processed/insurance_clean.csv
+  figures: outputs/figures
+  tables: outputs/tables
+  models: outputs/models

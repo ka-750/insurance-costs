@@ -1,4 +1,4 @@
-"""Wczytywanie i czyszczenie danych (etap 1).
+"""Wczytywanie, walidacja i czyszczenie danych (etap 1).
 
 Zasada projektu: cała logika jest tutaj, a notebook tylko woła te funkcje
 i opowiada, co z nich wynika.
@@ -7,13 +7,24 @@ i opowiada, co z nich wynika.
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
 # Ścieżki liczymy względem tego pliku, więc działają niezależnie od tego,
 # z jakiego katalogu uruchamiamy notebook.
 ROOT = Path(__file__).resolve().parent.parent
-RAW_PATH = ROOT / "data" / "raw" / "insurance.csv"
-CLEAN_PATH = ROOT / "data" / "processed" / "insurance_clean.csv"
-QUALITY_TABLE_PATH = ROOT / "reports" / "tables" / "data_quality.csv"
+CONFIG_PATH = ROOT / "config.yaml"
+
+
+def load_config(path: Path = CONFIG_PATH) -> dict:
+    """Wczytuje wspólne ustawienia projektu z config.yaml (seed, CV, próg BMI, ścieżki)."""
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+CONFIG = load_config()
+RAW_PATH = ROOT / CONFIG["paths"]["raw"]
+CLEAN_PATH = ROOT / CONFIG["paths"]["processed"]
+QUALITY_TABLE_PATH = ROOT / CONFIG["paths"]["tables"] / "data_quality.csv"
 
 # Kolumny, których oczekujemy w pliku. Jeśli ktoś podmieni dane na inne,
 # dostaniemy czytelny błąd zamiast dziwnych wyników dalej w projekcie.
@@ -21,8 +32,18 @@ EXPECTED_COLUMNS = ["age", "sex", "bmi", "children", "smoker", "region", "charge
 
 
 def load_raw(path: Path = RAW_PATH) -> pd.DataFrame:
-    """Wczytuje surowy plik CSV. Niczego nie zmienia i nie zapisuje do data/raw/."""
-    df = pd.read_csv(path)
+    """Wczytuje surowy plik CSV. Niczego nie zmienia i nie zapisuje do data/raw/.
+
+    Danych nie ma w repozytorium (wymóg Załącznika B), więc przy braku pliku
+    podajemy czytelną wskazówkę, skąd go pobrać, zamiast samego błędu Pythona.
+    """
+    try:
+        df = pd.read_csv(path)
+    except FileNotFoundError:
+        raise FileNotFoundError(
+            f"Nie znaleziono pliku {path}. Pobierz insurance.csv według instrukcji "
+            "w data/README.md i zapisz go w data/raw/."
+        ) from None
     missing = set(EXPECTED_COLUMNS) - set(df.columns)
     if missing:
         raise ValueError(f"Brakuje kolumn w danych: {sorted(missing)}")

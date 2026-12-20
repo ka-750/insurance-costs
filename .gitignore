@@ -1,4 +1,13 @@
+# Środowisko i pliki tymczasowe
 .venv/
+.env
 __pycache__/
 .ipynb_checkpoints/
 .DS_Store
+
+# Dane nie trafiają do repozytorium (Załącznik B): instrukcja pobrania w data/README.md.
+# Zostawiamy tylko puste katalogi (.gitkeep), żeby struktura była widoczna.
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
