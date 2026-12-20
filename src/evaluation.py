@@ -70,3 +70,51 @@ def plot_charges_distribution(y: pd.Series, bins: int = 40) -> plt.Figure:
         ax.text(-0.12, 1.02, label, transform=ax.transAxes, fontsize=12, fontweight="bold")
     fig.tight_layout()
     return fig
+
+
+# Kolory grup palenia, wspólne dla wszystkich wykresów (czytelne także dla daltonistów).
+SMOKER_COLORS = {"no": "#4C72B0", "yes": "#DD8452"}
+SMOKER_LABELS = {"no": "niepalący", "yes": "palący"}
+
+
+def _usd_axis(ax: plt.Axes) -> None:
+    """Oś Y w dolarach z separatorem tysięcy (spacja, jak w polskiej notacji)."""
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}".replace(",", " ")))
+
+
+def plot_bmi_vs_charges(df: pd.DataFrame) -> plt.Figure:
+    """Wykres rozrzutu: BMI (oś X) a koszty medyczne (oś Y), kolor = palenie.
+
+    Przerywana pionowa linia to próg otyłości WHO (BMI >= 30), czytany z config.yaml.
+    Próg pochodzi z literatury, nie z dopasowania do danych: wykres ma pokazać,
+    czy w danych widać przy nim zmianę, a nie posłużyć do wyboru progu.
+    """
+    threshold = CONFIG["features"]["obese_bmi_threshold"]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    for group in ["no", "yes"]:
+        sub = df[df["smoker"] == group]
+        ax.scatter(sub["bmi"], sub["charges"], s=14, alpha=0.6,
+                   color=SMOKER_COLORS[group], label=SMOKER_LABELS[group])
+    ax.axvline(threshold, color="black", linestyle="--", linewidth=1.2,
+               label=f"próg otyłości WHO (BMI = {threshold})")
+    ax.set_xlabel("BMI [kg/m²]")
+    ax.set_ylabel("Koszty medyczne [USD]")
+    _usd_axis(ax)
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def group_means_by_obesity(df: pd.DataFrame) -> pd.DataFrame:
+    """Średnie i mediany kosztów oraz liczebności w grupach: palenie × (BMI poniżej / od progu).
+
+    To liczbowe uzupełnienie wykresu BMI × palenie; pełna tabela 2×2 powstanie w kroku 5.
+    """
+    threshold = CONFIG["features"]["obese_bmi_threshold"]
+    bmi_group = np.where(df["bmi"] >= threshold, f"BMI ≥ {threshold}", f"BMI < {threshold}")
+    out = (
+        df.assign(palenie=df["smoker"].map(SMOKER_LABELS), grupa_bmi=bmi_group)
+        .groupby(["palenie", "grupa_bmi"])["charges"]
+        .agg(liczba="count", średnia="mean", mediana="median")
+    )
+    return out
