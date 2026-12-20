@@ -118,3 +118,85 @@ def group_means_by_obesity(df: pd.DataFrame) -> pd.DataFrame:
         .agg(liczba="count", średnia="mean", mediana="median")
     )
     return out
+
+
+def plot_age_vs_charges(df: pd.DataFrame) -> plt.Figure:
+    """Wykres rozrzutu: wiek (oś X) a koszty medyczne (oś Y), kolor = palenie.
+
+    Dla każdej grupy dorysowana jest prosta regresji (metoda najmniejszych kwadratów).
+    Równoległe proste = palenie przesuwa koszty o stałą kwotę w każdym wieku
+    (brak interakcji wiek × palenie); rozchodzące się proste = interakcja.
+    """
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ages = np.linspace(df["age"].min(), df["age"].max(), 2)
+    for group in ["no", "yes"]:
+        sub = df[df["smoker"] == group]
+        ax.scatter(sub["age"], sub["charges"], s=14, alpha=0.6,
+                   color=SMOKER_COLORS[group], label=SMOKER_LABELS[group])
+        slope, intercept = np.polyfit(sub["age"], sub["charges"], 1)
+        ax.plot(ages, intercept + slope * ages, color=SMOKER_COLORS[group], linewidth=2)
+    ax.set_xlabel("Wiek [lata]")
+    ax.set_ylabel("Koszty medyczne [USD]")
+    _usd_axis(ax)
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def age_slopes_by_smoker(df: pd.DataFrame) -> pd.DataFrame:
+    """Nachylenie prostej koszty ~ wiek osobno dla palących i niepalących.
+
+    Nachylenie = o ile USD średnio rosną koszty z każdym rokiem życia.
+    Podobne nachylenia w obu grupach oznaczają brak interakcji wiek × palenie.
+    """
+    rows = {}
+    for group in ["no", "yes"]:
+        sub = df[df["smoker"] == group]
+        slope, intercept = np.polyfit(sub["age"], sub["charges"], 1)
+        rows[SMOKER_LABELS[group]] = {"liczba": len(sub), "wzrost na rok [USD]": slope,
+                                      "wyraz wolny [USD]": intercept}
+    return pd.DataFrame(rows).T
+
+
+def children_means_by_smoker(df: pd.DataFrame) -> pd.DataFrame:
+    """Średnie i mediany kosztów w grupach: palenie × (ma dzieci / nie ma dzieci).
+
+    `children` to liczba dzieci objętych ubezpieczeniem (0–5); tu dzielimy ją
+    na dwie grupy, bo pytanie brzmi „czy posiadanie dzieci zmienia koszty”.
+    """
+    has_kids = np.where(df["children"] > 0, "ma dzieci", "bez dzieci")
+    return (
+        df.assign(palenie=df["smoker"].map(SMOKER_LABELS), dzieci=has_kids)
+        .groupby(["palenie", "dzieci"])["charges"]
+        .agg(liczba="count", średnia="mean", mediana="median")
+    )
+
+
+def plot_children_by_smoker(df: pd.DataFrame) -> plt.Figure:
+    """Wykres pudełkowy kosztów: bez dzieci / z dziećmi, osobno dla niepalących i palących.
+
+    Pudełko = środkowe 50% osób (od 1. do 3. kwartyla), kreska w środku = mediana,
+    wąsy = zakres typowych wartości, kropki = obserwacje odstające.
+    """
+    fig, ax = plt.subplots(figsize=(8, 5))
+    positions, data, colors = [], [], []
+    for i, group in enumerate(["no", "yes"]):
+        sub = df[df["smoker"] == group]
+        for j, mask in enumerate([sub["children"] == 0, sub["children"] > 0]):
+            positions.append(i * 3 + j)
+            data.append(sub.loc[mask, "charges"])
+            colors.append(SMOKER_COLORS[group])
+    bp = ax.boxplot(data, positions=positions, widths=0.7, patch_artist=True,
+                    medianprops={"color": "black"}, flierprops={"markersize": 3})
+    for patch, c in zip(bp["boxes"], colors):
+        patch.set_facecolor(c)
+        patch.set_alpha(0.7)
+    ax.set_xticks(positions)
+    ax.set_xticklabels(["bez dzieci", "ma dzieci"] * 2)
+    for i, group in enumerate(["no", "yes"]):
+        ax.text(i * 3 + 0.5, -0.12, SMOKER_LABELS[group], transform=ax.get_xaxis_transform(),
+                ha="center", fontweight="bold")
+    ax.set_ylabel("Koszty medyczne [USD]")
+    _usd_axis(ax)
+    fig.tight_layout()
+    return fig
